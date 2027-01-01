@@ -245,10 +245,10 @@ async function driveBackup(){
   const files={};for(const e of items(inds()))for(const a of e.atts)if(a.file){const f=await get('f:'+a.file);if(f)files[a.file]=await toData(f)}
   const blob=new Blob([JSON.stringify({state:S,files})],{type:'application/json'});
   const meta={name:DRIVE_BACKUP_NAME,mimeType:'application/json'};
-  const boundary='amaldrive_backup_boundary';
-  const body='--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: application/json\r\n\r\n'+await blob.text()+'\r\n--'+boundary+'--';
+  const boundary='amal_drive_backup_2027';
+  const body='--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+await blob.text()+'\r\n--'+boundary+'--\r\n';
   const res=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'multipart/related; boundary='+boundary},body});
-  if(!res.ok){const detail=await res.text().catch(()=> '');throw new Error('رفض Google حفظ النسخة ('+res.status+'). '+detail.slice(0,300));}
+  if(!res.ok){let detail='';try{detail=await res.text()}catch(_){}throw new Error('فشل رفع النسخة إلى Google Drive (HTTP '+res.status+'): '+detail.slice(0,500));}
   toast('تم حفظ نسخة احتياطية في Google Drive');
  }catch(e){toast(e.message||'تعذر الحفظ في Google Drive');}
 }
