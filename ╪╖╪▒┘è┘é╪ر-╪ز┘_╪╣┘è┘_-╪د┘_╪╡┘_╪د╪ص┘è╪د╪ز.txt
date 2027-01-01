@@ -1,0 +1,25 @@
+تفعيل نظام الصلاحيات لموقع شواهد الأداء الوظيفي
+
+الملفات:
+1) index-role-permissions.html: نسخة الموقع المعدلة.
+2) firestore.rules: قواعد حماية بيانات الموقع والصلاحيات.
+3) storage.rules: قواعد حماية المرفقات.
+
+قبل الاستخدام:
+1. ارفعي index-role-permissions.html إلى مستودع GitHub Pages واستبدلي به ملف index.html الحالي (بعد حفظ نسخة من القديم).
+2. في Firebase Console > Authentication > Settings > Authorized domains أضيفي aldream44-png.github.io إذا لم يكن موجودًا.
+3. في Firestore Database > Rules الصقي محتوى firestore.rules ثم اضغطي Publish.
+4. في Storage فعّلي Firebase Storage إن لم يكن مفعّلًا. ثم افتحي Storage > Rules والصقي محتوى storage.rules ثم Publish.
+5. افتحي الموقع المنشور من GitHub Pages وسجلي الدخول أول مرة بالحساب aldream44@gmail.com على نفس المتصفح الذي يحتوي بيانات الموقع المحلية الحالية؛ سيحمّل النظام بياناته إلى Firestore ويحاول نقل المرفقات إلى Firebase Storage.
+
+الصلاحيات:
+- aldream44@gmail.com: مديرة تلقائيًا، لا يمكن تغيير دورها من لوحة الموقع.
+- أي حساب Google آخر: زائر للعرض فقط افتراضيًا.
+- من لوحة المديرة > إدارة صلاحيات المعلمات: أدخلي إيميل المعلمة واختاري (معلمة — إضافة وتعديل وحذف) أو (زائر — مشاهدة فقط).
+- بعد تغيير الصلاحية، على المعلمة تحديث الصفحة أو تسجيل الخروج والدخول مجددًا.
+
+مهم:
+- لا تستخدمي ملف HTML محليًا عبر file://؛ افتحي نسخة GitHub Pages المنشورة.
+- لا تكتمل الحماية بمجرد رفع ملف HTML؛ يجب نشر قواعد Firestore وStorage المذكورة أعلاه.
+- يتطلب النظام تفعيل Google Authentication وFirestore وFirebase Storage في المشروع amal-738cb.
+- احتفظي بنسخة من index.html القديم قبل الاستبدال.

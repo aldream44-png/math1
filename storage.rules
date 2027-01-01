@@ -1,0 +1,26 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == 'aldream44@gmail.com';
+    }
+
+    function isEditor() {
+      return signedIn() && (
+        isAdmin() || (
+          firestore.exists(/databases/(default)/documents/roles/$(request.auth.token.email)) &&
+          firestore.get(/databases/(default)/documents/roles/$(request.auth.token.email)).data.role == 'editor'
+        )
+      );
+    }
+
+    match /attachments/{fileId} {
+      allow read: if signedIn();
+      allow write: if isEditor();
+    }
+  }
+}
