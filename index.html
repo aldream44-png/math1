@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="https://accounts.google.com/gsi/client" async></script>
 <title>شواهد الأداء الوظيفي</title>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;800&display=swap" rel="stylesheet">
 <style>
@@ -223,20 +224,24 @@ document.addEventListener('click',e=>{const i=e.target.closest('.att img');if(i)
 // Google Drive backup integration (OAuth public client; no client secret in browser)
 let driveTokenClient=null, driveAccessToken=null;
 const DRIVE_BACKUP_NAME='شواهد الأداء الوظيفي - نسخة احتياطية.json';
-function loadGoogleIdentity(){return new Promise((resolve,reject)=>{if(window.google?.accounts?.oauth2)return resolve();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=()=>resolve();sc.onerror=()=>reject(new Error('تعذر تحميل خدمة Google'));document.head.append(sc)})}
-async function googleDriveToken(){
+// Important: requestAccessToken must run directly inside the user's click handler.
+// Loading the GIS script or awaiting local storage first causes popup_failed_to_open.
+function googleDriveToken(){
  const id=(S.info.gClientId||'').trim();
- if(!id||!id.endsWith('.apps.googleusercontent.com'))throw new Error('أدخلي Client ID الصحيح أولاً.');
- await loadGoogleIdentity();
+ if(!id||!id.endsWith('.apps.googleusercontent.com'))return Promise.reject(new Error('أدخلي Client ID الصحيح أولاً.'));
+ if(!window.google?.accounts?.oauth2)return Promise.reject(new Error('خدمة تسجيل Google لم تكتمل. أعيدي تحميل الصفحة ثم اضغطي حفظ النسخة مرة أخرى.'));
  return new Promise((resolve,reject)=>{
-  driveTokenClient=google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>{if(r.error)reject(new Error(r.error));else{driveAccessToken=r.access_token;resolve(r.access_token)}},error_callback:e=>reject(new Error(e.message||'تعذر تسجيل الدخول'))});
+  driveTokenClient=google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',callback:r=>{if(r.error)reject(new Error(r.error_description||r.error));else{driveAccessToken=r.access_token;resolve(r.access_token)}},error_callback:e=>reject(new Error(e.message||'تعذر فتح نافذة Google. اسمحي بالنوافذ المنبثقة ثم أعيدي المحاولة.'))});
   driveTokenClient.requestAccessToken({prompt:driveAccessToken?'':'consent'});
  });
 }
 async function driveBackup(){
  try{
-  S.info.gClientId=$('#gClientId')?.value.trim()||S.info.gClientId||'';await save();
-  const token=await googleDriveToken();
+  S.info.gClientId=$('#gClientId')?.value.trim()||S.info.gClientId||'';
+  // Open the OAuth popup synchronously while the click is still trusted.
+  const tokenPromise=googleDriveToken();
+  await save();
+  const token=await tokenPromise;
   const files={};for(const e of items(inds()))for(const a of e.atts)if(a.file){const f=await get('f:'+a.file);if(f)files[a.file]=await toData(f)}
   const blob=new Blob([JSON.stringify({state:S,files})],{type:'application/json'});
   const meta={name:DRIVE_BACKUP_NAME,mimeType:'application/json'};
@@ -248,8 +253,10 @@ async function driveBackup(){
 }
 async function driveRestore(){
  try{
-  S.info.gClientId=$('#gClientId')?.value.trim()||S.info.gClientId||'';await save();
-  const token=await googleDriveToken();
+  S.info.gClientId=$('#gClientId')?.value.trim()||S.info.gClientId||'';
+  const tokenPromise=googleDriveToken();
+  await save();
+  const token=await tokenPromise;
   const q="name='"+DRIVE_BACKUP_NAME.replace(/'/g,"\\'")+"' and trashed=false";
   const list=await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&orderBy=modifiedTime desc&pageSize=1&fields=files(id,name)',{headers:{Authorization:'Bearer '+token}});
   if(!list.ok)throw new Error('تعذر البحث عن النسخة في Google Drive.');
