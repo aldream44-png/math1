@@ -67,6 +67,10 @@ input[type=color]{height:44px;padding:4px}input[type=checkbox]{width:auto}button
 button,.btn,select{min-height:44px}summary{min-height:44px;overflow-wrap:anywhere}body{-webkit-text-size-adjust:100%;text-size-adjust:100%}.art{-webkit-print-color-adjust:exact}
 .att img{cursor:pointer}dialog{max-height:85vh;overflow:auto;-webkit-overflow-scrolling:touch}#vw{width:96vw;max-width:900px;padding:10px}#vw img,#vw canvas{display:block;max-width:100%;height:auto;margin:8px auto}
 @media(max-width:480px){main{padding:10px}.box{padding:13px}.cards{grid-template-columns:1fr 1fr}.cards button{font-size:14px}}
+.ev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:12px}
+.ev-card{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ev-img{padding:0;margin:0;background:none;width:100%}.ev-img img{display:block;width:100%;height:170px;object-fit:contain;border-radius:8px}
+.ev-link{text-align:center;margin:0}.ev-prev{display:block;max-width:100%;max-height:220px;margin:8px auto;border-radius:10px}.ev-err{color:#b3261e;margin:6px 0}
 </style>
 </head>
 <body>
@@ -124,10 +128,10 @@ const roleName=()=>role==='admin'?'مديرة':role==='editor'?'معلمة بص�
 const tx=(m,f)=>new Promise((ok,no)=>{const t=db.transaction('kv',m),r=f(t.objectStore('kv'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
 const put=(k,v)=>tx('readwrite',o=>o.put(v,k)),get=k=>tx('readonly',o=>o.get(k)),rm=k=>tx('readwrite',o=>o.delete(k));
 function toast(m){$('#toast').textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>$('#toast').textContent='',3500)}
-async function save(m){clearTimeout(timer);timer=0;if(!canEdit())return;try{await put('state:'+activeProfileUid,S);if(fb)await fb.saveState(S,activeProfileUid);if(m)toast(m)}catch(e){toast('تعذّر الحفظ السحابي: '+(e.message||'تحققي من الاتصال والصلاحيات.'))}}
+async function save(m){clearTimeout(timer);timer=0;if(!canEdit())return;try{await put('state:'+activeProfileUid,S);if(fb)await fb.saveState(S,activeProfileUid);if(m)toast(m);return true}catch(e){toast('تعذّر الحفظ السحابي: '+(e.message||'تحققي من الاتصال والصلاحيات.'))}}
 addEventListener('pagehide',()=>{if(timer)save()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer)save()});
-const done=i=>i.items.some(e=>e.desc.trim()&&e.atts.length);
+const done=i=>i.items.some(e=>e.atts.length);
 const inds=()=>S.secs.flatMap(s=>s.inds),items=l=>l.flatMap(i=>i.items);
 const pct=l=>l.length?Math.round(l.filter(done).length/l.length*100):0;
 const bar=p=>`<div class="bar"><i style="width:${p}%"></i></div><small>نسبة الإنجاز: ${p}%</small>`;
@@ -142,6 +146,54 @@ async function getAttachment(id){let f=await get('f:'+id);if(!f&&fb){f=await fb.
   if(a.file){const f=await getAttachment(a.file);if(f){const u=URL.createObjectURL(f);urls.push(u);h=f.type.startsWith('image/')?`<img src="${u}" alt="">`:'📄 '}h+=esc(a.name)+(edit?'<br>'+btn('open','👁️ فتح',a.id)+btn('dl','تنزيل',a.id):'')}
  else h=`🔗 <a href="${esc(safe(a.url))}" target="_blank" rel="noopener">${esc(a.name)}</a>`;
  return `<span class="att">${h}${edit?btn('delAtt','حذف',a.id,'del'):''}</span>`;
+}
+async function mainAtts(e){let img=null,link=null;for(const a of e.atts){if(!link&&a.url)link=a;if(!img&&a.file){const f=await getAttachment(a.file);if(f&&f.type.startsWith('image/'))img={att:a,blob:f}}}return {img,link}}
+async function evCard(e){
+ const {img,link}=await mainAtts(e);let h='',more='';
+ if(img){const u=URL.createObjectURL(img.blob);urls.push(u);h+=`<button type="button" class="ev-img" data-a="open" data-d="${esc(img.att.id)}" aria-label="فتح صورة الشاهد"><img src="${u}" alt="صورة الشاهد"></button>`}
+ if(link)h+=`<a class="btn ev-link" href="${esc(safe(link.url))}" target="_blank" rel="noopener">🔗 فتح رابط Google Drive</a>`;
+ for(const x of e.atts)if(x!==img?.att&&x!==link)more+=await att(x,true);
+ if(!e.atts.length)h+='<p>لا توجد صورة أو رابط بعد.</p>';
+ return `<div class="sub ev-card" data-e="${esc(e.id)}">${h}${more?`<div class="row">${more}</div>`:''}<div class="row">${btn('editE','✏️ تعديل',e.id,'pri')}${btn('delE','🗑️ حذف',e.id,'del')}${btn('report','🖨️ طباعة',e.id)}</div></div>`;
+}
+const driveOk=u=>{try{const x=new URL(u);return x.protocol==='https:'&&['drive.google.com','docs.google.com'].includes(x.hostname)}catch(e){return false}};
+async function evForm(indId,evId){
+ const find=()=>evId?findE(evId):null,old=find();if(evId&&!old)return;
+ const cur=old?await mainAtts(old):{img:null,link:null};
+ const d=document.createElement('dialog');document.body.append(d);
+ d.innerHTML=`<form novalidate><h3>${evId?'تعديل الشاهد':'إضافة شاهد'}</h3><label>صورة الشاهد<input type="file" accept="image/*"></label><img class="ev-prev" alt="معاينة الصورة" hidden><label>رابط Google Drive<input type="url" dir="ltr" inputmode="url" placeholder="https://drive.google.com/..." value="${esc(cur.link?.url||'')}"></label><p class="ev-err" role="alert"></p><button class="pri">${evId?'حفظ التعديل':'إضافة شاهد'}</button><button type="button" data-no>إلغاء</button></form>`;
+ const form=d.querySelector('form'),file=d.querySelector('[type=file]'),url=d.querySelector('[type=url]'),prev=d.querySelector('.ev-prev'),err=d.querySelector('.ev-err'),ok=form.querySelector('.pri'),no=d.querySelector('[data-no]');
+ let pu='',busy=false;
+ const show=b=>{if(pu)URL.revokeObjectURL(pu);pu=b?URL.createObjectURL(b):'';prev.hidden=!b;if(b)prev.src=pu};
+ show(cur.img?.blob);
+ file.onchange=()=>{err.textContent='';show(file.files[0]||cur.img?.blob)};
+ prev.onerror=()=>{prev.hidden=true;err.textContent='تعذّرت قراءة الصورة. جرّبي JPG أو PNG.'};
+ no.onclick=()=>d.close();d.oncancel=ev=>{if(busy)ev.preventDefault()};
+ d.onclose=()=>{show(null);d.remove()};
+ form.onsubmit=async ev=>{
+  ev.preventDefault();if(busy)return;
+  const f=file.files[0],link=url.value.trim();
+  if(f&&!f.type.startsWith('image/'))return err.textContent='اختاري ملف صورة.';
+  if(link&&link!==cur.link?.url&&!driveOk(link))return err.textContent='أدخلي رابط Google Drive صحيحًا يبدأ بـ https';
+  const others=old?old.atts.filter(a=>a!==cur.img?.att&&a!==cur.link).length:0;
+  if(!f&&!link&&!cur.img&&!others)return err.textContent='أضيفي صورة أو رابط Google Drive.';
+  busy=ok.disabled=no.disabled=true;err.textContent='جارٍ الحفظ…';
+  try{
+   let key='';
+   if(f){key=uid();const blob=new Blob([await f.arrayBuffer()],{type:f.type});await put('f:'+key,blob);if(fb)await fb.uploadFile(key,blob,f.name,blob.type)}
+   const ind0=inds().find(x=>x.id===indId);let e=find();
+   if(!e){if(evId||!ind0)throw new Error('تعذّر العثور على الشاهد. أعيدي فتح الصفحة.');e={id:uid(),title:'',sub:'',desc:'',date:'',atts:[]};ind0.items.push(e)}
+   let replaced='';
+   if(key){const a=e.atts.find(x=>x.id===cur.img?.att.id);if(a){replaced=a.file;a.file=key;a.name=f.name}else e.atts.unshift({id:uid(),name:f.name,file:key})}
+   const l=e.atts.find(x=>x.id===cur.link?.id);
+   if(l){if(link)l.url=link;else e.atts=e.atts.filter(x=>x!==l)}else if(link)e.atts.push({id:uid(),name:'رابط Google Drive',url:link});
+   const saved=await save(evId?'تم حفظ التعديل':'تمت إضافة الشاهد');
+   if(saved&&replaced){await rm('f:'+replaced);if(fb)await fb.deleteFile(replaced).catch(()=>{})}
+   d.close();
+   const openIds=[...document.querySelectorAll('details[open]')].map(x=>x.dataset.i);openIds.push(indId);await render();openIds.forEach(k=>{const el=$(`[data-i="${k}"]`);if(el)el.open=true});
+  }catch(x){busy=ok.disabled=no.disabled=false;err.textContent='تعذّر الحفظ: '+(x.message||'تحققي من الاتصال.')}
+ };
+ d.showModal();
 }
 function results(){
  const k=q.trim();
@@ -162,12 +214,9 @@ async function render(){
   h=`<a class="btn" href="#">🏠 الرئيسية</a>${n?`<a class="btn" href="#${esc(S.secs[n-1].id)}">السابق</a>`:''}${S.secs[n+1]?`<a class="btn" href="#${esc(S.secs[n+1].id)}">التالي</a>`:''}<div class="box c${n%5}"><h1>${pic(s)} ${n+1}. ${esc(s.title)}</h1>${bar(pct(s.inds))}${btn('editSec','✏️ تعديل القسم')}${btn('delSec','🗑️ حذف القسم','','del')}${btn('report','🖨️ تقرير المعيار',s.id)}</div>`;
   for(const i of s.inds){
    let body='';
-   for(const e of i.items){let a='';for(const x of e.atts)a+=await att(x,true);
-    body+=`<div class="sub" data-e="${esc(e.id)}" style="${bg(e.sub)}"><small>المعيار: ${esc(s.title)}<br>المؤشر: ${esc(i.title)}</small>
-    
-    <label>عنوان التقرير<input data-k="title" value="${esc(e.title)}"></label><label>وصف الإنجاز<textarea data-k="desc">${esc(e.desc)}</textarea></label><label>تاريخ التنفيذ<input type="date" data-k="date" value="${esc(e.date)}"></label>
-    <div class="row">${a}</div><div class="row">${btn('file','🖼️ صور / PDF',e.id,'pri')}${btn('link','🔗 رابط Drive',e.id)}${btn('report','🖨️ معاينة وطباعة',e.id)}${btn('delE','🗑️ حذف الشاهد',e.id,'del')}</div></div>`}
-   h+=`<div class="box"><details data-i="${esc(i.id)}" ${open===i.id?'open':''}><summary>${done(i)?'✅':'⬜'} ${esc(i.title)} <small>(الشواهد: ${i.items.length})</small></summary>${body}${btn('addE','➕ إضافة شاهد',i.id,'pri')}${btn('editInd','✏️ تعديل المؤشر',i.id)}${btn('delInd','🗑️ حذف المؤشر',i.id,'del')}</details></div>`;
+   for(const e of i.items)body+=await evCard(e);
+    if(body)body=`<div class="ev-grid">${body}</div>`;
+    h+=`<div class="box"><details data-i="${esc(i.id)}" ${open===i.id?'open':''}><summary>${done(i)?'✅':'⬜'} ${esc(i.title)} <small>(الشواهد: ${i.items.length})</small></summary>${body}${btn('addE','➕ إضافة شاهد',i.id,'pri')}${btn('editInd','✏️ تعديل المؤشر',i.id)}${btn('delInd','🗑️ حذف المؤشر',i.id,'del')}</details></div>`;
   }
   h+=btn('addInd','➕ إضافة مؤشر')+'<input type="file" id="up" accept="image/*,application/pdf,.pdf" multiple hidden>';
  }
@@ -185,7 +234,7 @@ async function report(id){
   const all=id==='all'||id===s.id;const l=i.items.filter(e=>all||e.id===id);if(!all&&!l.length)continue;
   h+=`<section><small>${esc(s.title)}</small><h3>${esc(i.title)}</h3>`;
   for(const e of l){let a='';for(const x of e.atts)a+=await att(x,false);const v=SUB[e.sub]||SUB[''];
-   h+=`<div class="sub" style="${bg(e.sub)}"><div><b>${esc(e.title)}</b><p>${esc(e.desc)}</p><small>${esc(e.date)}</small></div><div>${a}</div></div>`}
+   h+=`<div class="sub" style="${bg(e.sub)}"><div>${a}</div></div>`}
   h+='</section>'}
  $('#rep').innerHTML=h;decorate($('#rep'),false);$('#rep').hidden=false;$('#app').hidden=true;scrollTo(0,0);
 }
@@ -294,7 +343,8 @@ document.addEventListener('click',async ev=>{
  if(a==='open')return view(x);
  if(a==='file'){target=e;return $('#up').click()}
  if(a==='filt')filt=filt===d?null:d;
- if(a==='addE'){i.items.push({id:uid(),title:'',sub:'',desc:'',date:'',atts:[]});history.replaceState(null,'','#'+s.id+'/'+i.id)}
+ if(a==='addE'){history.replaceState(null,'','#'+s.id+'/'+i.id);return evForm(i.id)}
+  if(a==='editE')return evForm(inds().find(n=>n.items.includes(e))?.id,e.id);
  if(a==='link'){if(!(r=await ask('رابط شاهد',[['اسم الرابط',''],['الرابط https','']])))return;if(safe(r[1])==='#')return toast('الرابط يجب أن يبدأ بـ https');e.atts.push({id:uid(),name:r[0],url:r[1]})}
  if(a==='delAtt'){if(!await ask('حذف المرفق؟'))return;if(x.file)await rm('f:'+x.file);for(const e of items(inds()))e.atts=e.atts.filter(y=>y!==x)}
  if(a==='delE'){if(!await ask('حذف الشاهد ومرفقاته؟'))return;await drop([e]);for(const i of inds())i.items=i.items.filter(y=>y!==e)}
@@ -351,7 +401,7 @@ function decorate(root,edit){
  }
  for(const b of root.querySelectorAll('button[data-a=filt]'))add(b,'sub:'+b.dataset.d,DEF['sub:'+b.dataset.d]);
  for(const d of root.querySelectorAll('details[data-i]'))add(d.querySelector('summary'),'ind:'+d.dataset.i,LIB[20]);
- for(const e of root.querySelectorAll('.sub[data-e]'))add(e,'ev:'+e.dataset.e,DEF['sub:']);
+ for(const e of root.querySelectorAll('.sub[data-e]'))if(L['ev:'+e.dataset.e])add(e,'ev:'+e.dataset.e,DEF['sub:']);
  for(const b of root.querySelectorAll('button[data-a]:not([data-a=filt])')){
   const k='btn:'+b.dataset.a,o=L[k];if(!o)continue;
   if(o.img||o.hidden){b.textContent=b.textContent.replace(/^[^\p{L}]+/u,'');if(!o.hidden)b.prepend(mk(k,o.img))}
